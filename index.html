@@ -51,8 +51,10 @@ footer{text-align:center;color:#907b6b;font-size:11px;margin:22px 0 0}
 <div class="layout">
 <section class="panel">
 <h2>Letter to Paatashala ✨</h2>
-<label for="name">Your name </label>
-<input id="name" maxlength="50" placeholder="Who is this letter from?" autocomplete="name">
+<label for="name">Your name <span aria-hidden="true">*</span></label>
+<input id="name" maxlength="50" placeholder="Who is this letter from?" autocomplete="name" required>
+<label for="instagramId">Your Instagram ID <span style="font-weight:400;color:#806b5a">(optional)</span></label>
+<input id="instagramId" type="text" maxlength="40" placeholder="@yourusername" autocomplete="off" autocapitalize="none" spellcheck="false">
 <label for="fontChoice">Choose your handwriting style</label>
 <select id="fontChoice" aria-label="Choose handwriting font">
 <option value="Caveat" style="font-family:Caveat,cursive">Caveat — playful handwritten</option>
@@ -64,8 +66,8 @@ footer{text-align:center;color:#907b6b;font-size:11px;margin:22px 0 0}
 <option value="Architects Daughter" style="font-family:'Architects Daughter',cursive">Architects Daughter — personal note</option>
 </select>
 <div class="hint" id="fontSample" style="font-family:Caveat,cursive;font-size:22px"></div>
-<label for="letter">Your letter to Paatashala</label>
-<textarea id="letter" maxlength="420" placeholder="Dear Paatashala,
+<label for="letter">Your letter to Paatashala <span aria-hidden="true">*</span></label>
+<textarea id="letter" maxlength="420" required placeholder="Dear Paatashala,
 
 Thank you for all the beautiful memories..." required></textarea>
 <div class="count"><span id="count">0</span> / 420 characters</div>
@@ -93,6 +95,7 @@ const canvas = document.getElementById('poster');
 const ctx = canvas.getContext('2d');
 const letterEl = document.getElementById('letter');
 const nameEl = document.getElementById('name');
+const instagramEl = document.getElementById('instagramId');
 const fontChoiceEl = document.getElementById('fontChoice');
 const fontSampleEl = document.getElementById('fontSample');
 function selectedFont(){ return fontChoiceEl.value || 'Caveat'; }
@@ -141,7 +144,9 @@ document.getElementById('preview').addEventListener('click',draw);
 img.onload=async()=>{ try{await document.fonts.ready; await document.fonts.load('31px Caveat');}catch(e){} fontReady=true; draw(); };
 function safeFilename(name) { const s=(name||'Paatashala-letter').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40); return (s||'Paatashala-letter')+'-letter.png'; }
 downloadBtn.addEventListener('click', async()=>{
+  const senderName=nameEl.value.trim();
   const message=letterEl.value.trim();
+  if(!senderName) { showStatus('Please enter your name before submitting your letter.','warn'); nameEl.focus(); return; }
   if(!message) { showStatus('Please write a little letter before dropping it in the postbox.','warn'); letterEl.focus(); return; }
   draw();
   const tooLong=wrapText(message,720,canvasFont()).length+(nameEl.value.trim()?1:0)>10;
@@ -156,19 +161,25 @@ downloadBtn.addEventListener('click', async()=>{
         // Send only lightweight text fields to Make. The poster is downloaded separately.
         // URLSearchParams uses a simple form content type, which avoids mobile CORS preflight.
         const payload = new URLSearchParams({
-          name: nameEl.value.trim(),
+          name: senderName,
+          instagramId: instagramEl.value.trim().replace(/^@+/, ''),
           letter: message,
           font: selectedFont(),
           sharePermission: String(document.getElementById('permission').checked),
           createdAt: new Date().toISOString()
         });
-        await fetch(ARCHIVE_WEBHOOK_URL, {
+        // Start the archive request without waiting for a browser-readable response.
+        // no-cors responses are opaque; waiting here can leave mobile browsers showing
+        // the loading label even after the download has started.
+        fetch(ARCHIVE_WEBHOOK_URL, {
           method: 'POST',
           mode: 'no-cors',
           body: payload,
           keepalive: true
+        }).catch(() => {
+          showStatus('Your poster is downloaded. Please check with Team Paatashala if your letter is missing from the archive.','warn');
         });
-        showStatus('Your poster is downloaded. Your letter has been submitted for the Team Paatashala archive. ❤️','ok');
+        showStatus('Your poster is downloaded. Your letter has been sent for the Team Paatashala archive. ❤️','ok');
       } catch(err) {
         showStatus('Your poster is downloaded, but the archive request could not be sent. Please try again.','warn');
       }
